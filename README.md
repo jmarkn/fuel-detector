@@ -1,6 +1,6 @@
 # FRC Ball Counter
 
-A real-time ball counting system for FRC rebuilt fuel coming out of hub.
+A real-time ball counting system for FRC rebuilt fuel coming out of hub. Mostly built with gemini 3.1 pro.
 
 ## Prerequisites
 
