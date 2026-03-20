@@ -11,8 +11,7 @@ A real-time ball counting system for FRC rebuilt fuel coming out of hub.
 ## Installation
 
 ```bash
-uv init .
-uv add opencv-python numpy typer loguru
+uv sync
 ```
 
 ## Running the Application
