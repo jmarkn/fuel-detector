@@ -79,6 +79,10 @@ class BallCounter:
         self.in_zone = in_zone
         self.out_zone = out_zone
 
+    def clear_residency(self):
+        self.in_zone_residency.clear()
+        self.out_zone_residency.clear()
+
     def reset(self):
         self.in_count = 0
         self.out_count = 0
