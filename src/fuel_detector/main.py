@@ -37,7 +37,7 @@ class FuelCounterApp:
         self.zones = load_json(self.zones_path) or {}
         
         self.cap = VideoCapture(self.source)
-        self.detector = BallDetector(self.config)
+        self.detector = BallDetector(self.config, debug=self.debug)
         self.tracker = BallTracker(
             max_distance=self.config.get("tracker_max_distance", 80),
             max_disappeared=self.config.get("tracker_max_missing_frames", 10),
@@ -218,13 +218,17 @@ class FuelCounterApp:
                         self.counter.update_zones(None, None)
                         self.counter.clear_residency()
 
-                    self.detections, self.mask = self.detector.detect(self.current_frame, return_mask=True)
+                    active_zones = {"in_zone": self.counter.in_zone, "out_zone": self.counter.out_zone}
+                    self.detections, self.mask = self.detector.detect(self.current_frame, return_mask=True, zones=active_zones)
                     tracker_inputs = [(d[0], d[1], d[3]) for d in self.detections]
                     self.tracking_data = self.tracker.update(tracker_inputs)
                     self.in_c, self.out_c = self.counter.process(self.tracking_data, self.tracker, self.frame_count)
-                elif self.current_frame is not None:
-                    # Update mask for mask-view even when paused
+                elif self.current_frame is not None and self.tuning_active:
+                    # Re-run detection only when tuning HSV sliders while paused
+                    prev_debug = self.detector.debug
+                    self.detector.debug = False
                     self.detections, self.mask = self.detector.detect(self.current_frame, return_mask=True)
+                    self.detector.debug = prev_debug
 
                 if self.current_frame is not None:
                     display_src = cv2.cvtColor(self.mask, cv2.COLOR_GRAY2BGR) if self.show_mask else self.current_frame

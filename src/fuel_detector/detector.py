@@ -3,13 +3,23 @@ import numpy as np
 from loguru import logger
 
 class BallDetector:
-    def __init__(self, config):
+    def __init__(self, config, debug=False):
         """
         config: dict containing detection parameters
         """
         self.config = config
+        self.debug = debug
 
-    def detect(self, frame, return_mask=False):
+    def _zone_label(self, x, y, zones):
+        """Return which zone a point falls in, or 'NONE'."""
+        for name, rect in zones.items():
+            if rect is not None:
+                rx, ry, rw, rh = rect
+                if rx <= x <= rx + rw and ry <= y <= ry + rh:
+                    return name.replace('_zone', '').upper()
+        return "NONE"
+
+    def detect(self, frame, return_mask=False, zones=None):
         """
         Detect yellow balls in the frame.
         Returns: 
@@ -62,6 +72,19 @@ class BallDetector:
                 if circularity > min_circularity:
                     (x, y), radius = cv2.minEnclosingCircle(cnt)
                     detections.append((int(x), int(y), int(radius), int(area)))
+                elif self.debug:
+                    (x, y), _ = cv2.minEnclosingCircle(cnt)
+                    zone = self._zone_label(int(x), int(y), zones or {})
+                    if zone != "NONE":
+                        logger.debug(f"Rejected circularity: zone={zone} pos=({int(x)},{int(y)}) area={area:.0f} circ={circularity:.3f} (min={min_circularity})")
+            elif self.debug and area > 0:
+                (x, y), _ = cv2.minEnclosingCircle(cnt)
+                zone = self._zone_label(int(x), int(y), zones or {})
+                if zone != "NONE":
+                    if area <= min_area:
+                        logger.debug(f"Rejected too small: zone={zone} pos=({int(x)},{int(y)}) area={area:.0f} (min={min_area})")
+                    elif area >= max_area:
+                        logger.debug(f"Rejected too large: zone={zone} pos=({int(x)},{int(y)}) area={area:.0f} (max={max_area})")
 
         if return_mask:
             return detections, mask
