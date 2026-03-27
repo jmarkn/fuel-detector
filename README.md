@@ -34,13 +34,6 @@ uv run ball-counter --source tests/videos/sample.mov
 - `r`: **Re-calibrate** - Enter ROI selection and HSV tuning mode.
 - `c`: **Reset** - Set "IN" and "OUT" counts back to zero.
 - `d`: **Debug** - Toggle display of ball IDs, motion trails, and raw detections.
-
-### Advanced Tuning Parameters
-If you are still struggling with detection, you can adjust these in `config/config.json`:
-- `blur_size`: Size of Gaussian blur (default 5). Higher smooths reflections but may merge balls.
-- `morph_kernel_size`: Size of noise removal filter (default 5). 
-- `dilation_iterations`: Number of dilation passes (default 1). Helps close holes in the mask.
-- `min_circularity`: How round the ball must be (0.0 to 1.0, default 0.6).
 - `q`: **Quit** - Close the application.
 
 ## Calibration Mode
@@ -51,18 +44,47 @@ If `config/zones.json` is missing or if you press `r`, the app enters calibratio
 3. **HSV Tuning**: Use the sliders in the secondary window to isolate the yellow balls.
 4. **Save**: Press **ENTER** to save settings and begin counting.
 
-## Tuning Parameters (`config/config.json`)
+## Configuration (`config/config.json`)
 
-| Parameter | Effect |
-|-----------|--------|
-| `hsv_yellow_lower/upper` | Defines the color range for detection. Tune via GUI sliders for varying light. |
-| `min_ball_area` | Minimum pixel area for a contour to be considered a ball. Filters small artifacts. |
-| `max_ball_area` | Maximum pixel area. Prevents background objects from being tracked. |
-| `min_circularity` | Filters non-round objects (e.g., reflections on wood). 1.0 is a perfect circle. |
-| `tracker_max_distance` | Max pixels a ball can move between frames to still be matched to the same ID. |
-| `tracker_max_missing_frames` | How many frames a ball can disappear before its ID is deleted. |
-| `trail_length` | Number of past positions displayed as a motion trail. |
-| `debounce_frames` | Wait time after counting hit before the same ball/ID can be counted again. |
+### Detection
+
+| Parameter | Default | Effect |
+|-----------|---------|--------|
+| `hsv_yellow_lower` | `[20, 100, 100]` | Lower HSV bound for yellow detection. Tune via GUI sliders (`t`). |
+| `hsv_yellow_upper` | `[35, 255, 255]` | Upper HSV bound for yellow detection. |
+| `min_ball_area` | `500` | Minimum pixel area for a contour to be considered a ball. |
+| `max_ball_area` | `50000` | Maximum pixel area. Prevents large background blobs from being tracked. |
+| `min_circularity` | `0.6` | How round a contour must be (0.0–1.0). 1.0 is a perfect circle. |
+| `blur_size` | `5` | Gaussian blur kernel size (must be odd). Higher values smooth reflections but may merge nearby balls. |
+| `morph_kernel_size` | `2` | Morphological open/close kernel size for noise removal. |
+| `dilation_iterations` | `1` | Number of dilation passes. Helps close small holes in the mask. |
+
+### Tracking
+
+| Parameter | Default | Effect |
+|-----------|---------|--------|
+| `tracker_max_distance` | `80` | Max pixels a ball can move between frames to still be matched to the same ID. |
+| `tracker_max_missing_frames` | `10` | How many frames a ball can disappear before its ID is deleted. |
+| `trail_length` | `8` | Number of past positions displayed as a motion trail. |
+
+### Counting
+
+| Parameter | Default | Effect |
+|-----------|---------|--------|
+| `debounce_frames` | `5` | Wait time (in frames) after a count before the same ball ID can be counted again. |
+| `min_frames_in_zone` | `3` | Number of consecutive frames a ball must be inside a zone before it counts. |
+
+### Anchor (AprilTag Zone Locking)
+
+These settings control how bounding boxes are anchored to physical structures using AprilTag markers. When enabled, zones follow camera movement (pan/tilt/zoom, handheld shake).
+
+| Parameter | Default | Effect |
+|-----------|---------|--------|
+| `anchor_enabled` | `true` | Enable/disable AprilTag-based zone anchoring. |
+| `aruco_dictionary` | `DICT_APRILTAG_36h11` | ArUco dictionary for marker detection. Standard FRC field markers use 36h11. |
+| `anchor_min_markers` | `1` | Minimum number of matched markers required to compute a valid homography. |
+| `anchor_grace_frames` | `15` | Frames to keep using last-known zone positions when markers temporarily vanish. |
+| `anchor_smooth_window` | `5` | Rolling average window size for zone position smoothing (reduces jitter). |
 
 ## Known Issues
 

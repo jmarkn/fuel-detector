@@ -9,6 +9,7 @@ from fuel_detector.tracker import BallTracker
 from fuel_detector.counter import BallCounter
 from fuel_detector.display import Display
 from fuel_detector.gui import ConfigGUI
+from fuel_detector.anchor import MarkerAnchor
 
 app = typer.Typer()
 
@@ -36,7 +37,7 @@ class FuelCounterApp:
         self.zones = load_json(self.zones_path) or {}
         
         self.cap = VideoCapture(self.source)
-        self.detector = BallDetector(self.config)
+        self.detector = BallDetector(self.config, debug=self.debug)
         self.tracker = BallTracker(
             max_distance=self.config.get("tracker_max_distance", 80),
             max_disappeared=self.config.get("tracker_max_missing_frames", 10),
@@ -53,6 +54,7 @@ class FuelCounterApp:
         self.renderer.show_debug = self.debug
         self.WINDOW_NAME = "FRC Ball Counter"
         self.gui = ConfigGUI(self.config, window_name=self.WINDOW_NAME, detector=self.detector)
+        self.anchor = MarkerAnchor(self.config)
         
         # State tracking
         self.frame_count = 0
@@ -125,6 +127,7 @@ class FuelCounterApp:
                     self.zones = new_zones
                     self.config = new_config
                     self.counter.update_zones(self.zones["in_zone"], self.zones["out_zone"])
+                    self.anchor.set_reference(self.current_frame, self.zones)
                     save_json(self.zones_path, self.zones)
                     save_json(self.config_path, self.config)
                     self.detector.config = self.config
@@ -166,13 +169,14 @@ class FuelCounterApp:
         return True
         
     def check_calibration(self):
-        if self.counter.in_zone is None or self.counter.out_zone is None:
+        if self.zones.get("in_zone") is None or self.zones.get("out_zone") is None:
             logger.warning("Zones not configured. Entering calibration mode.")
             new_config, new_zones = self.gui.run_calibration(self.current_frame)
             if new_zones:
                 self.zones = new_zones
                 self.config = new_config
                 self.counter.update_zones(self.zones["in_zone"], self.zones["out_zone"])
+                self.anchor.set_reference(self.current_frame, self.zones)
                 save_json(self.zones_path, self.zones)
                 save_json(self.config_path, self.config)
                 self.detector.config = self.config
@@ -181,6 +185,9 @@ class FuelCounterApp:
             else:
                 logger.error("Initial calibration canceled. Exiting.")
                 return False
+        elif not self.anchor.has_reference:
+            # Zones loaded from config but anchor not yet initialized — set reference on first frame
+            self.anchor.set_reference(self.current_frame, self.zones)
         return True
 
     def process_video(self):
@@ -203,13 +210,25 @@ class FuelCounterApp:
                     if not self.check_calibration():
                         break
 
-                    self.detections, self.mask = self.detector.detect(self.current_frame, return_mask=True)
+                    # Transform zones to follow camera motion via AprilTag anchoring
+                    anchored_in, anchored_out = self.anchor.transform_zones(self.current_frame)
+                    if self.anchor.zones_visible:
+                        self.counter.update_zones(anchored_in, anchored_out)
+                    else:
+                        self.counter.update_zones(None, None)
+                        self.counter.clear_residency()
+
+                    active_zones = {"in_zone": self.counter.in_zone, "out_zone": self.counter.out_zone}
+                    self.detections, self.mask = self.detector.detect(self.current_frame, return_mask=True, zones=active_zones)
                     tracker_inputs = [(d[0], d[1], d[3]) for d in self.detections]
                     self.tracking_data = self.tracker.update(tracker_inputs)
                     self.in_c, self.out_c = self.counter.process(self.tracking_data, self.tracker, self.frame_count)
-                elif self.current_frame is not None:
-                    # Update mask for mask-view even when paused
+                elif self.current_frame is not None and self.tuning_active:
+                    # Re-run detection only when tuning HSV sliders while paused
+                    prev_debug = self.detector.debug
+                    self.detector.debug = False
                     self.detections, self.mask = self.detector.detect(self.current_frame, return_mask=True)
+                    self.detector.debug = prev_debug
 
                 if self.current_frame is not None:
                     display_src = cv2.cvtColor(self.mask, cv2.COLOR_GRAY2BGR) if self.show_mask else self.current_frame
@@ -229,6 +248,9 @@ class FuelCounterApp:
                     if self.show_mask:
                         cv2.putText(annotated_frame, "MASK VIEW", (annotated_frame.shape[1] - 200, 130),
                                     cv2.FONT_HERSHEY_SIMPLEX, 0.8, (255, 0, 255), 2)
+                    if not self.anchor.zones_visible:
+                        cv2.putText(annotated_frame, "NO ANCHOR", (annotated_frame.shape[1] - 220, 170),
+                                    cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
 
                     cv2.imshow(self.WINDOW_NAME, annotated_frame)
                 

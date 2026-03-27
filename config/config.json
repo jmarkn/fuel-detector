@@ -15,10 +15,10 @@
     255,
     255
   ],
-  "min_ball_area": 300,
-  "max_ball_area": 800,
+  "min_ball_area": 200,
+  "max_ball_area": 700,
   "dilation_iterations": 0,
-  "min_circularity": 0.2,
+  "min_circularity": 0.5,
   "tracker_max_distance": 400,
   "tracker_max_missing_frames": 5,
   "trail_length": 20,
